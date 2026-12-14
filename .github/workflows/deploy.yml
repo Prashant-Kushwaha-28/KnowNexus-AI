@@ -1,0 +1,117 @@
+name: Enterprise RAG CI and optional AWS deployment
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the latest images to the configured ECS service
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install backend dependencies
+        run: cd backend && npm install
+
+      - name: Check backend syntax
+        run: cd backend && npm run lint
+
+      - name: Run backend tests
+        run: cd backend && npm test
+
+      - name: Install frontend dependencies
+        run: cd frontend && npm install
+
+      - name: Frontend ESLint
+        run: cd frontend && npm run lint
+
+      - name: Build frontend
+        run: cd frontend && npm run build
+
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Build Docker images
+        run: docker compose build backend frontend worker
+
+  deploy-ecs:
+    name: Push images to ECR and restart ECS service
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy == true
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Create ECR repositories if missing
+        shell: bash
+        run: |
+          for repository in enterprise-rag-backend enterprise-rag-frontend enterprise-rag-worker; do
+            aws ecr describe-repositories --repository-names "$repository" >/dev/null 2>&1 || \
+              aws ecr create-repository --repository-name "$repository" >/dev/null
+          done
+
+      - name: Build and push backend
+        run: |
+          docker build -t $ECR_REGISTRY/enterprise-rag-backend:latest ./backend
+          docker push $ECR_REGISTRY/enterprise-rag-backend:latest
+
+      - name: Build and push frontend
+        run: |
+          docker build -t $ECR_REGISTRY/enterprise-rag-frontend:latest ./frontend
+          docker push $ECR_REGISTRY/enterprise-rag-frontend:latest
+
+      - name: Build and push worker
+        run: |
+          docker build -t $ECR_REGISTRY/enterprise-rag-worker:latest -f worker/Dockerfile .
+          docker push $ECR_REGISTRY/enterprise-rag-worker:latest
+
+      - name: Restart ECS service
+        run: |
+          aws ecs update-service \
+            --cluster "${{ secrets.ECS_CLUSTER }}" \
+            --service "${{ secrets.ECS_SERVICE }}" \
+            --force-new-deployment
+
+      - name: Health check
+        run: |
+          for attempt in {1..20}; do
+            if curl --fail --silent "${{ secrets.APP_HEALTH_URL }}"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Application health check failed"
+          exit 1
