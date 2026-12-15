@@ -1,9 +1,39 @@
+# Dependencies
 node_modules/
-dist/
+
+# Environment
 .env
-backend/.env
-frontend/.env
+.env.*
+!.env.example
+
+# Build
+dist/
+build/
+
+# Documents
 uploads/
+DOCUMENT FOR TESTING/
+
+# Logs
+logs/
 *.log
-.DS_Store
+
+# Temporary testing
 coverage/
+testMail.js
+testGemini.js
+
+# Internal review
+REVIEW.md
+
+# Editor
+.vscode/
+.idea/
+
+# Temporary files
+*.zip
+*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
