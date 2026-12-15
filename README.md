@@ -84,3 +84,4 @@ From root: `node --test backend/tests/core.test.js` (no dependencies required). 
 ## Limitations
 Not a fully verified production deployment. Dependency install, browser build, database integration, Docker and AWS were not executable in the repair environment. Atlas Vector Search, forgot-password email, streaming, advanced quotas, full monitoring and other assignment items remain incomplete; see COVERAGE.md. Local mode uses lexical hashing, not semantic model embeddings. Do not expose this development stack publicly without security review, HTTPS, managed secrets and service authentication.
 "# KnowNexus-AI" 
+"# KnowNexus-AI" 
