@@ -11,9 +11,9 @@ export default function Login({ register = false }) {
   const setAuth = useAuth(state => state.setAuth);
   const navigate = useNavigate();
 
-  // function update(event) {
-  //   setForm({ ...form, [event.target.name]: event.target.value });
-  // }
+  function update(event) {
+    setForm({ ...form, [event.target.name]: event.target.value });
+  }
 
   async function submit(event) {
     event.preventDefault();
